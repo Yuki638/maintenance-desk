@@ -1,0 +1,490 @@
+{
+  "name": "Maintenance Desk",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Maintenance Desk\nTenant request (web form or email) -> triage -> route to vendor -> notify tenant, vendor, manager -> log.\n\n**Setup**\n1. Connect your Gmail and Google Sheets credentials on the nodes marked REPLACE_ME.\n2. Make a spreadsheet with two tabs: **Vendors** (id, name, trades, email, phone, after_hours, priority) and **Requests** (columns as in the log node). Put its ID in both Sheets nodes.\n3. In Gmail, label incoming repair emails `maintenance`.\n4. Web form: POST JSON `{name, email, unit, message}` to the webhook URL.\n\nTriage rules live in the Code node (generated from rules.json by n8n/build_workflow.py).",
+        "height": 320,
+        "width": 520
+      },
+      "id": "2f7ed47d-077c-51d5-bdeb-de47895300f4",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "maintenance-request",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "84fd70e5-5e72-5f7d-8430-e9ccdd897d90",
+      "name": "Web form request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        120
+      ],
+      "webhookId": "43938816-6754-51b0-bb9d-4fd8b4d68740"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "label:maintenance is:unread"
+        },
+        "options": {}
+      },
+      "id": "70289b04-939d-5bcc-b95b-58a96c7ea6dc",
+      "name": "Email request",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        320
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Web form (Webhook) and email (Gmail Trigger) arrive in different shapes: make them one.\nconst clean = (v, max = 200) => String(v == null ? '' : v).trim().slice(0, max);\nreturn $input.all().map(({ json }) => {\n  if (json.body) {\n    const b = json.body;\n    const req = {\n      id: clean(b.id) || Date.now().toString(36).toUpperCase(),\n      channel: 'web form',\n      received_at: new Date().toISOString(),\n      tenant_name: clean(b.name), tenant_email: clean(b.email), unit: clean(b.unit),\n      text: clean(b.message, 5000),\n    };\n    const missing = ['tenant_name', 'tenant_email', 'unit', 'text'].filter(k => !req[k]);\n    if (missing.length) throw new Error('Web form request is missing: ' + missing.join(', '));\n    return { json: req };\n  }\n  const from = (json.from && json.from.value && json.from.value[0]) || {};\n  const subject = clean(json.subject, 300);\n  const unit = (subject.match(/\\b(?:unit|flat|apt|apartment)\\s*[\\w-]+/i) || [])[0];\n  return {\n    json: {\n      id: clean(json.id),\n      channel: 'email',\n      received_at: json.date || new Date().toISOString(),\n      tenant_name: clean(from.name || from.address || 'Tenant'),\n      tenant_email: clean(from.address),\n      unit: unit || 'unit not given - see email',\n      text: clean(subject + '\\n' + (json.text || ''), 5000),\n    },\n  };\n});\n"
+      },
+      "id": "1473c5d6-2c12-5f32-87ff-276c98be36fa",
+      "name": "Normalize request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Vendors",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "93a71646-e367-56f8-b1c2-94cdbb55766f",
+      "name": "Read vendor sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const RULES = {\n \"_about\": \"Triage rules shared by desk.py, triage.js (demo) and the n8n workflow. Keywords match whole words; a trailing * matches any ending (leak* = leak, leaks, leaking).\",\n \"desk_name\": \"Maintenance Desk\",\n \"manager_email\": \"manager@example.com\",\n \"trades\": {\n  \"plumbing\": {\n   \"label\": \"Plumbing\",\n   \"keywords\": {\n    \"leak*\": 2,\n    \"drip*\": 2,\n    \"pipe*\": 3,\n    \"burst\": 2,\n    \"toilet*\": 3,\n    \"sink*\": 2,\n    \"tap\": 2,\n    \"taps\": 2,\n    \"faucet*\": 2,\n    \"drain*\": 3,\n    \"clog*\": 3,\n    \"blocked\": 2,\n    \"shower*\": 2,\n    \"hot water\": 3,\n    \"water heater\": 3,\n    \"sewage\": 3,\n    \"flood*\": 2,\n    \"water\": 1,\n    \"ceiling\": 1\n   }\n  },\n  \"electrical\": {\n   \"label\": \"Electrical\",\n   \"keywords\": {\n    \"electric*\": 3,\n    \"socket*\": 3,\n    \"outlet*\": 3,\n    \"breaker*\": 3,\n    \"fuse*\": 3,\n    \"wiring\": 3,\n    \"wire*\": 2,\n    \"spark*\": 3,\n    \"switch*\": 2,\n    \"light*\": 1,\n    \"no power\": 3,\n    \"power\": 1,\n    \"tripp*\": 2\n   }\n  },\n  \"appliance\": {\n   \"label\": \"Appliance\",\n   \"keywords\": {\n    \"fridge\": 3,\n    \"refrigerator\": 3,\n    \"freezer\": 3,\n    \"oven\": 3,\n    \"stove\": 3,\n    \"hob\": 3,\n    \"cooktop\": 3,\n    \"dishwasher\": 4,\n    \"washing machine\": 4,\n    \"washer\": 3,\n    \"dryer\": 3,\n    \"microwave\": 3,\n    \"extractor fan\": 3\n   }\n  },\n  \"hvac\": {\n   \"label\": \"Heating & cooling (HVAC)\",\n   \"keywords\": {\n    \"heating\": 3,\n    \"heat\": 2,\n    \"boiler\": 3,\n    \"furnace\": 3,\n    \"radiator*\": 3,\n    \"thermostat\": 3,\n    \"air con*\": 3,\n    \"air conditioning\": 3,\n    \"a/c\": 3,\n    \"ac unit\": 3,\n    \"vent*\": 1,\n    \"gas\": 4,\n    \"carbon monoxide\": 4,\n    \"co alarm\": 4\n   }\n  },\n  \"pest\": {\n   \"label\": \"Pest control\",\n   \"keywords\": {\n    \"mice\": 4,\n    \"mouse\": 3,\n    \"rat\": 4,\n    \"rats\": 4,\n    \"droppings\": 3,\n    \"cockroach*\": 4,\n    \"roach*\": 4,\n    \"bed bug*\": 4,\n    \"bedbug*\": 4,\n    \"ants\": 3,\n    \"wasp*\": 4,\n    \"termite*\": 4,\n    \"pest*\": 3\n   }\n  },\n  \"other\": {\n   \"label\": \"General / handyman\",\n   \"keywords\": {\n    \"lock*\": 3,\n    \"door*\": 2,\n    \"window*\": 2,\n    \"key\": 2,\n    \"keys\": 2,\n    \"damp\": 2,\n    \"mould\": 2,\n    \"mold\": 2,\n    \"roof\": 2,\n    \"gutter*\": 2,\n    \"fence\": 2\n   }\n  }\n },\n \"signals\": [\n  {\n   \"id\": \"gas\",\n   \"label\": \"Possible gas leak\",\n   \"points\": 10,\n   \"keywords\": [\n    \"smell of gas\",\n    \"smells of gas\",\n    \"smell gas\",\n    \"smells like gas\",\n    \"gas smell\",\n    \"gas leak*\",\n    \"rotten egg*\"\n   ],\n   \"advice\": \"Leave the property now and keep everyone out. Do not use light switches, flames or electrical devices inside. From outside, call your local emergency number or gas emergency line.\"\n  },\n  {\n   \"id\": \"co\",\n   \"label\": \"Carbon monoxide alarm\",\n   \"points\": 10,\n   \"keywords\": [\n    \"carbon monoxide\",\n    \"co alarm\",\n    \"co detector\"\n   ],\n   \"advice\": \"Get everyone outside into fresh air now and call your local emergency number. Do not go back in until it has been declared safe.\"\n  },\n  {\n   \"id\": \"fire\",\n   \"label\": \"Fire or smoke\",\n   \"points\": 10,\n   \"keywords\": [\n    \"on fire\",\n    \"flames\",\n    \"burning smell\",\n    \"smell of burning\",\n    \"smoke coming\",\n    \"smoking\"\n   ],\n   \"advice\": \"Get out and call your local emergency number. Do not try to fix it yourself.\"\n  },\n  {\n   \"id\": \"electric_danger\",\n   \"label\": \"Electrical danger\",\n   \"points\": 8,\n   \"keywords\": [\n    \"spark*\",\n    \"exposed wire*\",\n    \"live wire*\",\n    \"electric shock\",\n    \"shocked me\",\n    \"scorch*\"\n   ],\n   \"advice\": \"Do not touch the fitting. If it is safe to reach, switch off power at the breaker / fuse box.\"\n  },\n  {\n   \"id\": \"flooding\",\n   \"label\": \"Flooding / burst pipe\",\n   \"points\": 8,\n   \"keywords\": [\n    \"flood*\",\n    \"burst\",\n    \"pouring\",\n    \"gushing\",\n    \"through the ceiling\",\n    \"ceiling collaps*\"\n   ],\n   \"advice\": \"If you can reach it safely, turn off the water at the main stop valve. Keep clear of electrics near the water.\"\n  },\n  {\n   \"id\": \"sewage\",\n   \"label\": \"Sewage\",\n   \"points\": 6,\n   \"keywords\": [\n    \"sewage\",\n    \"sewer\",\n    \"overflowing\"\n   ]\n  },\n  {\n   \"id\": \"security\",\n   \"label\": \"Home not secure\",\n   \"points\": 5,\n   \"keywords\": [\n    \"won't lock\",\n    \"wont lock\",\n    \"can't lock\",\n    \"cannot lock\",\n    \"broken lock\",\n    \"lock is broken\",\n    \"broken window\",\n    \"smashed\"\n   ]\n  },\n  {\n   \"id\": \"no_heat\",\n   \"label\": \"No heating\",\n   \"points\": 5,\n   \"keywords\": [\n    \"no heat*\",\n    \"heating stopped\",\n    \"heating isn't working\",\n    \"heating not working\",\n    \"boiler not working\",\n    \"boiler stopped\",\n    \"radiators are cold\",\n    \"freezing\"\n   ]\n  },\n  {\n   \"id\": \"no_power\",\n   \"label\": \"No power\",\n   \"points\": 5,\n   \"keywords\": [\n    \"no power\",\n    \"power is out\",\n    \"power out*\",\n    \"lost power\",\n    \"no electricity\"\n   ]\n  },\n  {\n   \"id\": \"no_hot_water\",\n   \"label\": \"No hot water\",\n   \"points\": 4,\n   \"keywords\": [\n    \"no hot water\",\n    \"hot water isn't working\",\n    \"hot water not working\",\n    \"cold showers\"\n   ]\n  },\n  {\n   \"id\": \"only_toilet\",\n   \"label\": \"Only toilet / bathroom\",\n   \"points\": 3,\n   \"keywords\": [\n    \"only toilet\",\n    \"only bathroom\",\n    \"only one toilet\"\n   ]\n  },\n  {\n   \"id\": \"heat_wave\",\n   \"label\": \"Extreme heat\",\n   \"points\": 3,\n   \"keywords\": [\n    \"heatwave\",\n    \"heat wave\",\n    \"unbearably hot\",\n    \"too hot to sleep\"\n   ]\n  },\n  {\n   \"id\": \"food_at_risk\",\n   \"label\": \"Food or medicine at risk\",\n   \"points\": 2,\n   \"keywords\": [\n    \"food is going off\",\n    \"food spoil*\",\n    \"food will spoil\",\n    \"medication\",\n    \"insulin\"\n   ]\n  },\n  {\n   \"id\": \"leak\",\n   \"label\": \"Active leak\",\n   \"points\": 3,\n   \"keywords\": [\n    \"leak*\",\n    \"drip*\",\n    \"water on the floor\"\n   ]\n  },\n  {\n   \"id\": \"not_working\",\n   \"label\": \"Something has stopped working\",\n   \"points\": 2,\n   \"keywords\": [\n    \"not working\",\n    \"stopped working\",\n    \"isn't working\",\n    \"doesn't work\",\n    \"won't turn on\",\n    \"broken\",\n    \"broke\"\n   ]\n  },\n  {\n   \"id\": \"vulnerable\",\n   \"label\": \"Vulnerable occupant\",\n   \"points\": 2,\n   \"keywords\": [\n    \"baby\",\n    \"newborn\",\n    \"infant\",\n    \"elderly\",\n    \"pregnant\",\n    \"disabled\",\n    \"wheelchair\"\n   ]\n  },\n  {\n   \"id\": \"recurring\",\n   \"label\": \"Recurring problem\",\n   \"points\": 1,\n   \"keywords\": [\n    \"again\",\n    \"still\",\n    \"third time\",\n    \"second time\"\n   ]\n  },\n  {\n   \"id\": \"low_priority\",\n   \"label\": \"Tenant says it can wait\",\n   \"points\": -2,\n   \"keywords\": [\n    \"no rush\",\n    \"not urgent\",\n    \"when you get a chance\",\n    \"whenever\",\n    \"no hurry\"\n   ]\n  }\n ],\n \"thresholds\": {\n  \"emergency\": 8,\n  \"urgent\": 4\n },\n \"urgency\": {\n  \"emergency\": {\n   \"label\": \"Emergency\",\n   \"target\": \"The vendor is asked to attend as soon as possible, aiming for within 4 hours.\"\n  },\n  \"urgent\": {\n   \"label\": \"Urgent\",\n   \"target\": \"The vendor is asked to attend within 24 hours.\"\n  },\n  \"routine\": {\n   \"label\": \"Routine\",\n   \"target\": \"The vendor will book a visit within 5 working days.\"\n  }\n },\n \"templates\": {\n  \"tenant_subject\": \"{subject_prefix}We've got your request ({ticket})\",\n  \"tenant_body\": \"Hi {tenant_first},\\n\\nThanks for reporting this. Your request for {unit} is logged as {ticket}.\\n\\n{safety}Priority: {urgency_label}. {target}\\nWe've passed it to {vendor_name}. They will contact you to arrange access.\\n\\nYou'll get another update when a visit is booked.\\n\\n{desk_name}\",\n  \"vendor_subject\": \"{subject_prefix}Work order {ticket}: {trade_label} at {unit}\",\n  \"vendor_body\": \"Hello {vendor_name},\\n\\nNew work order {ticket}.\\n\\nProperty: {unit}\\nTenant: {tenant_name} ({tenant_email})\\nTrade: {trade_label}\\nPriority: {urgency_label}. {target}\\n\\nTenant's description:\\n\\\"{text}\\\"\\n\\nPlease reply to confirm and give an arrival time.\\n\\n{desk_name}\",\n  \"manager_subject\": \"{urgency_label}: {trade_label} request {ticket} routed to {vendor_name}\",\n  \"manager_body\": \"{ticket} | {unit} | via {channel}\\n\\nUrgency: {urgency_label} (score {score})\\nWhy: {reasons}\\nTrade: {trade_label} ({trade_why})\\nVendor: {vendor_name} ({route_why})\\n{manager_safety}\\nTenant and vendor have been notified. Logged to the request sheet.\"\n }\n};\n\n// Maintenance Desk core: triage -> route -> compose. Same rules and results as desk.py\n// (test_desk.py checks they agree). Used by the demo page and pasted into the n8n Code node.\n/* eslint-disable no-unused-vars */\nfunction mdNormalize(text) {\n  return String(text).replace(/\u2019/g, \"'\").toLowerCase().split(/\\s+/).filter(Boolean).join(' ');\n}\n\nfunction mdHit(keyword, text) {\n  const stem = keyword.endsWith('*');\n  const word = keyword.replace(/\\*$/, '').replace(/[.*+?^${}()|[\\]\\\\/]/g, '\\\\$&');\n  return new RegExp('\\\\b' + word + (stem ? '' : '\\\\b')).test(text);\n}\n\nfunction mdTriage(text, rules) {\n  const t = mdNormalize(text);\n  const scores = {}, hits = {};\n  for (const [trade, spec] of Object.entries(rules.trades)) {\n    hits[trade] = Object.keys(spec.keywords).filter(k => mdHit(k, t));\n    scores[trade] = hits[trade].reduce((n, k) => n + spec.keywords[k], 0);\n  }\n  let best = Object.keys(scores)[0];\n  for (const k of Object.keys(scores)) if (scores[k] > scores[best]) best = k; // first wins a tie\n  const signals = [];\n  for (const s of rules.signals) {\n    const found = s.keywords.filter(k => mdHit(k, t));\n    if (found.length) signals.push({ id: s.id, label: s.label, points: s.points, hits: found, advice: s.advice || null });\n  }\n  const score = signals.reduce((n, s) => n + s.points, 0);\n  const th = rules.thresholds;\n  return {\n    trade: scores[best] > 0 ? best : 'other',\n    trade_scores: scores,\n    trade_hits: scores[best] > 0 ? hits[best] : [],\n    urgency: score >= th.emergency ? 'emergency' : score >= th.urgent ? 'urgent' : 'routine',\n    score,\n    signals,\n    advice: signals.filter(s => s.advice).map(s => s.advice),\n  };\n}\n\n// vendors: [{id, name, trades: [..], email, phone, after_hours: bool, priority: number}]\nfunction mdRoute(tri, vendors) {\n  let pool = vendors.filter(v => v.trades.includes(tri.trade));\n  let why = 'covers ' + tri.trade;\n  if (!pool.length) {\n    pool = vendors.filter(v => v.trades.includes('other'));\n    why = 'no ' + tri.trade + ' vendor on file, sent to general handyman';\n  }\n  if (!pool.length) return [null, 'no vendor on file, manager must assign'];\n  let vendor;\n  if (tri.urgency === 'emergency') {\n    vendor = pool.slice().sort((a, b) => (a.after_hours === b.after_hours ? 0 : a.after_hours ? -1 : 1) || a.priority - b.priority)[0];\n    why += vendor.after_hours ? ', 24/7 cover' : ', no 24/7 vendor on file';\n  } else {\n    vendor = pool.slice().sort((a, b) => a.priority - b.priority)[0];\n  }\n  return [vendor, why + ', priority ' + vendor.priority];\n}\n\nfunction mdParseVendors(csvText) {\n  // shortcut: plain CSV without quoted commas, fine for the vendor sheet; use a CSV library if names need commas.\n  const [head, ...lines] = csvText.trim().split(/\\r?\\n/);\n  const cols = head.split(',');\n  return lines.filter(Boolean).map(line => {\n    const cells = line.split(',');\n    const row = Object.fromEntries(cols.map((c, i) => [c, (cells[i] || '').trim()]));\n    return mdVendorFromRow(row);\n  });\n}\n\nfunction mdVendorFromRow(row) {\n  return {\n    ...row,\n    trades: String(row.trades).split(';').map(s => s.trim()).filter(Boolean),\n    after_hours: String(row.after_hours).trim().toLowerCase() === 'yes',\n    priority: parseInt(row.priority, 10),\n  };\n}\n\nfunction mdFill(template, ctx) {\n  return template.replace(/\\{(\\w+)\\}/g, (m, k) => (k in ctx ? String(ctx[k]) : m));\n}\n\nfunction mdSigned(n) { return (n >= 0 ? '+' : '') + n; }\n\nfunction mdCompose(req, tri, vendor, routeWhy, rules) {\n  const u = rules.urgency[tri.urgency];\n  const advice = tri.advice.map(a => '- ' + a + '\\n').join('');\n  const ctx = {\n    ...req,\n    ticket: 'MD-' + req.id,\n    tenant_first: req.tenant_name.trim().split(/\\s+/)[0],\n    subject_prefix: tri.urgency === 'emergency' ? '[EMERGENCY] ' : '',\n    urgency_label: u.label,\n    target: u.target,\n    trade_label: rules.trades[tri.trade].label,\n    trade_why: tri.trade_hits.length ? 'matched ' + tri.trade_hits.join(', ') : 'no trade keywords matched',\n    vendor_name: vendor ? vendor.name : 'our maintenance team',\n    route_why: routeWhy,\n    score: tri.score,\n    reasons: tri.signals.map(s => s.label + ' ' + mdSigned(s.points)).join('; ') || 'no urgency signals',\n    safety: advice ? 'IMPORTANT - your safety first:\\n' + advice + '\\n' : '',\n    manager_safety: advice ? 'Safety advice sent to tenant:\\n' + advice : '',\n    desk_name: rules.desk_name,\n  };\n  const tpl = rules.templates;\n  const msg = (who, to) => ({ to, subject: mdFill(tpl[who + '_subject'], ctx), body: mdFill(tpl[who + '_body'], ctx) });\n  return {\n    tenant: msg('tenant', req.tenant_email),\n    vendor: vendor ? msg('vendor', vendor.email) : null,\n    manager: msg('manager', rules.manager_email),\n  };\n}\n\nfunction mdProcess(req, rules, vendors) {\n  req = { channel: 'web form', received_at: '', ...req };\n  const tri = mdTriage(req.text, rules);\n  const [vendor, why] = mdRoute(tri, vendors);\n  const messages = mdCompose(req, tri, vendor, why, rules);\n  const log = {\n    ticket: 'MD-' + req.id, received_at: req.received_at, channel: req.channel,\n    tenant_name: req.tenant_name, tenant_email: req.tenant_email, unit: req.unit,\n    trade: tri.trade, urgency: tri.urgency, score: tri.score,\n    reasons: tri.signals.map(s => s.label).join('; '),\n    vendor: vendor ? vendor.name : 'UNASSIGNED', vendor_email: vendor ? vendor.email : '',\n    status: 'notified',\n  };\n  return { triage: tri, vendor, route_why: why, messages, log };\n}\n\nif (typeof module !== 'undefined' && module.exports) {\n  module.exports = { mdNormalize, mdHit, mdTriage, mdRoute, mdParseVendors, mdVendorFromRow, mdCompose, mdProcess };\n}\n\n// ---- run every request through triage -> route -> messages ----\nconst vendors = $('Read vendor sheet').all().map(i => mdVendorFromRow(i.json));\nreturn $('Normalize request').all().map(item => {\n  const p = mdProcess(item.json, RULES, vendors);\n  const m = p.messages;\n  return {\n    json: {\n      ...p.log,\n      route_why: p.route_why,\n      tenant_to: m.tenant.to, tenant_subject: m.tenant.subject, tenant_body: m.tenant.body,\n      vendor_to: m.vendor ? m.vendor.to : '', vendor_subject: m.vendor ? m.vendor.subject : '',\n      vendor_body: m.vendor ? m.vendor.body : '',\n      manager_to: m.manager.to, manager_subject: m.manager.subject, manager_body: m.manager.body,\n    },\n  };\n});\n"
+      },
+      "id": "2473278d-3f24-50d9-8cb7-b7fc5d72c0e3",
+      "name": "Triage, route & write messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.tenant_to }}",
+        "subject": "={{ $json.tenant_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.tenant_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "554a9029-b5fd-58d1-8d1e-6cb99d11cfe0",
+      "name": "Email tenant",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        980,
+        20
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "02dad8a5-5d48-57b4-9ba7-737a6c6bf856",
+              "leftValue": "={{ $json.vendor_to }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "db6f6352-5047-5cce-a537-19a1ffec3739",
+      "name": "Vendor assigned?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        980,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.vendor_to }}",
+        "subject": "={{ $json.vendor_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.vendor_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "528c2837-3dc5-57cf-b3cc-220e7e3ef04c",
+      "name": "Email vendor work order",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1220,
+        200
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.manager_to }}",
+        "subject": "={{ $json.manager_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.manager_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4cc07bb0-6541-5ce2-ba7a-0636b1276598",
+      "name": "Email manager",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        980,
+        420
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Requests",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket": "={{ $json.ticket }}",
+            "received_at": "={{ $json.received_at }}",
+            "channel": "={{ $json.channel }}",
+            "tenant_name": "={{ $json.tenant_name }}",
+            "tenant_email": "={{ $json.tenant_email }}",
+            "unit": "={{ $json.unit }}",
+            "trade": "={{ $json.trade }}",
+            "urgency": "={{ $json.urgency }}",
+            "score": "={{ $json.score }}",
+            "reasons": "={{ $json.reasons }}",
+            "vendor": "={{ $json.vendor }}",
+            "vendor_email": "={{ $json.vendor_email }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ticket",
+              "displayName": "ticket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "channel",
+              "displayName": "channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tenant_name",
+              "displayName": "tenant_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tenant_email",
+              "displayName": "tenant_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "unit",
+              "displayName": "unit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "trade",
+              "displayName": "trade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "urgency",
+              "displayName": "urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor",
+              "displayName": "vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_email",
+              "displayName": "vendor_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d2507477-c02e-5675-8ba6-1298b1811495",
+      "name": "Log to request sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        980,
+        620
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Web form request": {
+      "main": [
+        [
+          {
+            "node": "Normalize request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email request": {
+      "main": [
+        [
+          {
+            "node": "Normalize request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize request": {
+      "main": [
+        [
+          {
+            "node": "Read vendor sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read vendor sheet": {
+      "main": [
+        [
+          {
+            "node": "Triage, route & write messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage, route & write messages": {
+      "main": [
+        [
+          {
+            "node": "Email tenant",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Vendor assigned?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email manager",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log to request sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vendor assigned?": {
+      "main": [
+        [
+          {
+            "node": "Email vendor work order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

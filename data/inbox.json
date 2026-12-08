@@ -1,0 +1,52 @@
+[
+  {
+    "id": "1001", "channel": "web form", "received_at": "2026-12-09T07:42:00Z",
+    "tenant_name": "Maya Patel", "tenant_email": "maya@example.com", "unit": "14 Alder Court, Flat 2",
+    "text": "There's a strong smell of gas in the kitchen near the stove. It started about 20 minutes ago."
+  },
+  {
+    "id": "1002", "channel": "email", "received_at": "2026-12-09T06:15:00Z",
+    "tenant_name": "Tom Reyes", "tenant_email": "tom@example.com", "unit": "3 Birch Road, Unit B",
+    "text": "Pipe burst under the bathroom sink - water is pouring through the ceiling into the flat below!"
+  },
+  {
+    "id": "1003", "channel": "web form", "received_at": "2026-12-09T21:03:00Z",
+    "tenant_name": "Lena Okafor", "tenant_email": "lena@example.com", "unit": "8 Cedar Lane, Apt 5",
+    "text": "The socket behind the TV sparked when I plugged in a lamp and there is a black scorch mark on it."
+  },
+  {
+    "id": "1004", "channel": "web form", "received_at": "2026-12-09T05:50:00Z",
+    "tenant_name": "Sam Novak", "tenant_email": "sam@example.com", "unit": "22 Dunmore Street, Flat 1",
+    "text": "Heating stopped last night and the radiators are cold. We have a newborn baby at home."
+  },
+  {
+    "id": "1005", "channel": "email", "received_at": "2026-12-08T18:20:00Z",
+    "tenant_name": "Priya Shah", "tenant_email": "priya@example.com", "unit": "5 Elm Row, Unit 3",
+    "text": "The fridge stopped working this morning and the food is going off."
+  },
+  {
+    "id": "1006", "channel": "web form", "received_at": "2026-12-08T11:05:00Z",
+    "tenant_name": "Jonas Berg", "tenant_email": "jonas@example.com", "unit": "14 Alder Court, Flat 4",
+    "text": "I've found mouse droppings in the kitchen cupboards."
+  },
+  {
+    "id": "1007", "channel": "web form", "received_at": "2026-12-07T16:30:00Z",
+    "tenant_name": "Aisha Bello", "tenant_email": "aisha@example.com", "unit": "8 Cedar Lane, Apt 2",
+    "text": "The bathroom tap has a slow drip. No rush, whenever someone is in the area."
+  },
+  {
+    "id": "1008", "channel": "email", "received_at": "2026-12-09T07:05:00Z",
+    "tenant_name": "Chris Doyle", "tenant_email": "chris@example.com", "unit": "3 Birch Road, Unit A",
+    "text": "Subject: No hot water. We've had no hot water since yesterday evening, cold showers for everyone."
+  },
+  {
+    "id": "1009", "channel": "web form", "received_at": "2026-12-08T22:40:00Z",
+    "tenant_name": "Nina Kowalski", "tenant_email": "nina@example.com", "unit": "22 Dunmore Street, Flat 3",
+    "text": "The front door lock is broken and the door won't lock from outside."
+  },
+  {
+    "id": "1010", "channel": "email", "received_at": "2026-12-07T09:12:00Z",
+    "tenant_name": "Omar Haddad", "tenant_email": "omar@example.com", "unit": "5 Elm Row, Unit 1",
+    "text": "The dishwasher leaks a little water onto the floor at the end of every cycle."
+  }
+]

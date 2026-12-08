@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maintenance Desk: tenant repair requests, triaged and routed automatically</title>
+  <meta name="description" content="A Yuki Works studio project: tenant maintenance requests are triaged by transparent rules, routed to the right vendor, and every party is updated and logged. Live demo with sample data.">
+  <meta name="theme-color" content="#0E0F13">
+  <link rel="icon" href="assets/icon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@500,600&f[]=satoshi@400,500,700&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#demo">Skip to the demo</a>
+
+  <header class="top">
+    <span class="brand">
+      <img src="assets/icon-64.png" alt="" width="32" height="32">
+      <span>Yuki Works</span>
+    </span>
+    <a class="top__link" href="https://github.com/Yuki638/maintenance-desk">View the code</a>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow">Automation · studio project</p>
+      <h1 id="title">Maintenance Desk</h1>
+      <p class="lede">A tenant reports a repair. The desk sorts out how urgent it is and which trade it needs, picks the right vendor, writes to the tenant, vendor and manager, and logs it. Every decision comes with its reasons.</p>
+      <ul class="chips" aria-label="About this demo">
+        <li>Rules you can read, no black box</li>
+        <li>n8n workflow + Python runner</li>
+        <li>Sample data: nothing is sent</li>
+      </ul>
+    </section>
+
+    <section id="demo" class="demo" aria-labelledby="demo-title">
+      <h2 id="demo-title" class="visually-hidden">Live demo</h2>
+
+      <form class="panel intake" id="intake-form">
+        <fieldset>
+          <legend><span class="step-no">1</span> Pick a sample request</legend>
+          <div class="samples" id="samples"><p class="muted">Loading sample requests…</p></div>
+        </fieldset>
+        <label class="field" for="request-text">
+          <span><span class="step-no">2</span> …or write your own</span>
+          <textarea id="request-text" rows="4" maxlength="1000" spellcheck="true"></textarea>
+        </label>
+        <p class="hint" id="custom-hint">Edit the text to see how the rules react, e.g. add “no rush” or “we have a baby”.</p>
+        <button type="submit" class="run" id="run">Run the desk</button>
+      </form>
+
+      <div class="output">
+        <ol class="pipeline" id="pipeline" aria-label="Pipeline">
+          <li data-step="intake"><span class="dot" aria-hidden="true"></span><strong>Intake</strong><span class="state">waiting</span></li>
+          <li data-step="triage"><span class="dot" aria-hidden="true"></span><strong>Triage</strong><span class="state">waiting</span></li>
+          <li data-step="route"><span class="dot" aria-hidden="true"></span><strong>Route</strong><span class="state">waiting</span></li>
+          <li data-step="notify"><span class="dot" aria-hidden="true"></span><strong>Notify</strong><span class="state">waiting</span></li>
+          <li data-step="log"><span class="dot" aria-hidden="true"></span><strong>Log</strong><span class="state">waiting</span></li>
+        </ol>
+        <p class="visually-hidden" id="status" role="status" aria-live="polite"></p>
+
+        <section class="panel runlog" aria-labelledby="runlog-title">
+          <h3 id="runlog-title">Run log</h3>
+          <ol id="runlog" class="runlog__lines"><li class="muted">Pick a request and press “Run the desk”.</li></ol>
+        </section>
+
+        <div class="cards">
+          <article class="panel card" id="card-intake" hidden>
+            <h3>Request</h3>
+            <p class="meta" id="intake-meta"></p>
+            <blockquote id="intake-text"></blockquote>
+            <p class="hint">Highlighted words are the ones the rules matched.</p>
+          </article>
+
+          <article class="panel card" id="card-triage" hidden>
+            <h3>Triage</h3>
+            <div class="verdict">
+              <span class="badge" id="urgency-badge"></span>
+              <span class="trade" id="trade-label"></span>
+            </div>
+            <div class="meter" id="meter" role="img"></div>
+            <h4>Why this urgency</h4>
+            <ul class="signals" id="signals"></ul>
+            <h4>Why this trade</h4>
+            <ul class="trades" id="trade-scores"></ul>
+          </article>
+
+          <article class="panel card" id="card-route" hidden>
+            <h3>Route</h3>
+            <p class="vendor" id="vendor-name"></p>
+            <p class="muted" id="vendor-why"></p>
+            <p class="meta" id="vendor-contact"></p>
+          </article>
+
+          <article class="panel card card--wide" id="card-notify" hidden>
+            <h3>Messages <span class="muted small">(demo: drafted, not sent)</span></h3>
+            <div class="tabs" role="tablist" aria-label="Generated messages" id="tabs">
+              <button role="tab" id="tab-tenant" aria-controls="msg-panel" aria-selected="true" data-who="tenant">Tenant</button>
+              <button role="tab" id="tab-vendor" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="vendor">Vendor</button>
+              <button role="tab" id="tab-manager" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="manager">Manager</button>
+            </div>
+            <div class="message" role="tabpanel" id="msg-panel" aria-labelledby="tab-tenant" tabindex="0">
+              <p class="meta"><span>To:</span> <span id="msg-to"></span></p>
+              <p class="subject" id="msg-subject"></p>
+              <pre id="msg-body"></pre>
+            </div>
+          </article>
+
+          <article class="panel card card--wide" id="card-log" hidden>
+            <h3>Request sheet</h3>
+            <div class="table-wrap" tabindex="0" role="region" aria-label="Request sheet, scrolls sideways">
+              <table>
+                <caption class="visually-hidden">Every request run in this session, newest first</caption>
+                <thead><tr><th scope="col">Ticket</th><th scope="col">Channel</th><th scope="col">Unit</th><th scope="col">Urgency</th><th scope="col">Trade</th><th scope="col">Vendor</th><th scope="col">Status</th></tr></thead>
+                <tbody id="log-rows"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it decides</h2>
+      <div class="how__grid">
+        <div>
+          <h3>Urgency = sum of signals</h3>
+          <p>Each signal found in the request adds points. <strong id="th-emergency">8</strong>+ is an emergency, <strong id="th-urgent">4</strong>+ is urgent, anything lower is routine. Emergencies put safety advice at the top of the tenant’s message.</p>
+        </div>
+        <div>
+          <h3>Trade = best keyword score</h3>
+          <p>Plumbing, electrical, appliance, HVAC, pest or general. The trade with the highest keyword score wins. No match means a general handyman.</p>
+        </div>
+        <div>
+          <h3>Vendor = sheet lookup</h3>
+          <p>Vendors who cover the trade, best priority first. For emergencies, vendors with 24/7 cover go first. If nobody covers the trade, the handyman gets it.</p>
+        </div>
+      </div>
+      <details class="rules">
+        <summary>See every urgency signal</summary>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Urgency signals, scrolls sideways">
+          <table>
+            <thead><tr><th scope="col">Signal</th><th scope="col">Points</th><th scope="col">Matched words</th></tr></thead>
+            <tbody id="rules-rows"></tbody>
+          </table>
+        </div>
+      </details>
+      <p class="muted small">The same rules file runs in the n8n workflow (Webhook, Gmail, Google Sheets) and in the Python runner. <a href="https://github.com/Yuki638/maintenance-desk">Code, workflow and tests on GitHub</a>.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Made by Yuki Works</p>
+    <p class="muted small">A studio showcase project with made-up sample data. The vendors, tenants and addresses are fictional.</p>
+  </footer>
+
+  <script src="triage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

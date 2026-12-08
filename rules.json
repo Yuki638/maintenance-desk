@@ -1,0 +1,144 @@
+{
+  "_about": "Triage rules shared by desk.py, triage.js (demo) and the n8n workflow. Keywords match whole words; a trailing * matches any ending (leak* = leak, leaks, leaking).",
+  "desk_name": "Maintenance Desk",
+  "manager_email": "manager@example.com",
+  "trades": {
+    "plumbing": {
+      "label": "Plumbing",
+      "keywords": {
+        "leak*": 2, "drip*": 2, "pipe*": 3, "burst": 2, "toilet*": 3, "sink*": 2, "tap": 2, "taps": 2,
+        "faucet*": 2, "drain*": 3, "clog*": 3, "blocked": 2, "shower*": 2, "hot water": 3, "water heater": 3,
+        "sewage": 3, "flood*": 2, "water": 1, "ceiling": 1
+      }
+    },
+    "electrical": {
+      "label": "Electrical",
+      "keywords": {
+        "electric*": 3, "socket*": 3, "outlet*": 3, "breaker*": 3, "fuse*": 3, "wiring": 3, "wire*": 2,
+        "spark*": 3, "switch*": 2, "light*": 1, "no power": 3, "power": 1, "tripp*": 2
+      }
+    },
+    "appliance": {
+      "label": "Appliance",
+      "keywords": {
+        "fridge": 3, "refrigerator": 3, "freezer": 3, "oven": 3, "stove": 3, "hob": 3, "cooktop": 3,
+        "dishwasher": 4, "washing machine": 4, "washer": 3, "dryer": 3, "microwave": 3, "extractor fan": 3
+      }
+    },
+    "hvac": {
+      "label": "Heating & cooling (HVAC)",
+      "keywords": {
+        "heating": 3, "heat": 2, "boiler": 3, "furnace": 3, "radiator*": 3, "thermostat": 3,
+        "air con*": 3, "air conditioning": 3, "a/c": 3, "ac unit": 3, "vent*": 1, "gas": 4,
+        "carbon monoxide": 4, "co alarm": 4
+      }
+    },
+    "pest": {
+      "label": "Pest control",
+      "keywords": {
+        "mice": 4, "mouse": 3, "rat": 4, "rats": 4, "droppings": 3, "cockroach*": 4, "roach*": 4,
+        "bed bug*": 4, "bedbug*": 4, "ants": 3, "wasp*": 4, "termite*": 4, "pest*": 3
+      }
+    },
+    "other": {
+      "label": "General / handyman",
+      "keywords": {
+        "lock*": 3, "door*": 2, "window*": 2, "key": 2, "keys": 2, "damp": 2, "mould": 2, "mold": 2,
+        "roof": 2, "gutter*": 2, "fence": 2
+      }
+    }
+  },
+  "signals": [
+    {
+      "id": "gas", "label": "Possible gas leak", "points": 10,
+      "keywords": ["smell of gas", "smells of gas", "smell gas", "smells like gas", "gas smell", "gas leak*", "rotten egg*"],
+      "advice": "Leave the property now and keep everyone out. Do not use light switches, flames or electrical devices inside. From outside, call your local emergency number or gas emergency line."
+    },
+    {
+      "id": "co", "label": "Carbon monoxide alarm", "points": 10,
+      "keywords": ["carbon monoxide", "co alarm", "co detector"],
+      "advice": "Get everyone outside into fresh air now and call your local emergency number. Do not go back in until it has been declared safe."
+    },
+    {
+      "id": "fire", "label": "Fire or smoke", "points": 10,
+      "keywords": ["on fire", "flames", "burning smell", "smell of burning", "smoke coming", "smoking"],
+      "advice": "Get out and call your local emergency number. Do not try to fix it yourself."
+    },
+    {
+      "id": "electric_danger", "label": "Electrical danger", "points": 8,
+      "keywords": ["spark*", "exposed wire*", "live wire*", "electric shock", "shocked me", "scorch*"],
+      "advice": "Do not touch the fitting. If it is safe to reach, switch off power at the breaker / fuse box."
+    },
+    {
+      "id": "flooding", "label": "Flooding / burst pipe", "points": 8,
+      "keywords": ["flood*", "burst", "pouring", "gushing", "through the ceiling", "ceiling collaps*"],
+      "advice": "If you can reach it safely, turn off the water at the main stop valve. Keep clear of electrics near the water."
+    },
+    {
+      "id": "sewage", "label": "Sewage", "points": 6,
+      "keywords": ["sewage", "sewer", "overflowing"]
+    },
+    {
+      "id": "security", "label": "Home not secure", "points": 5,
+      "keywords": ["won't lock", "wont lock", "can't lock", "cannot lock", "broken lock", "lock is broken", "broken window", "smashed"]
+    },
+    {
+      "id": "no_heat", "label": "No heating", "points": 5,
+      "keywords": ["no heat*", "heating stopped", "heating isn't working", "heating not working", "boiler not working", "boiler stopped", "radiators are cold", "freezing"]
+    },
+    {
+      "id": "no_power", "label": "No power", "points": 5,
+      "keywords": ["no power", "power is out", "power out*", "lost power", "no electricity"]
+    },
+    {
+      "id": "no_hot_water", "label": "No hot water", "points": 4,
+      "keywords": ["no hot water", "hot water isn't working", "hot water not working", "cold showers"]
+    },
+    {
+      "id": "only_toilet", "label": "Only toilet / bathroom", "points": 3,
+      "keywords": ["only toilet", "only bathroom", "only one toilet"]
+    },
+    {
+      "id": "heat_wave", "label": "Extreme heat", "points": 3,
+      "keywords": ["heatwave", "heat wave", "unbearably hot", "too hot to sleep"]
+    },
+    {
+      "id": "food_at_risk", "label": "Food or medicine at risk", "points": 2,
+      "keywords": ["food is going off", "food spoil*", "food will spoil", "medication", "insulin"]
+    },
+    {
+      "id": "leak", "label": "Active leak", "points": 3,
+      "keywords": ["leak*", "drip*", "water on the floor"]
+    },
+    {
+      "id": "not_working", "label": "Something has stopped working", "points": 2,
+      "keywords": ["not working", "stopped working", "isn't working", "doesn't work", "won't turn on", "broken", "broke"]
+    },
+    {
+      "id": "vulnerable", "label": "Vulnerable occupant", "points": 2,
+      "keywords": ["baby", "newborn", "infant", "elderly", "pregnant", "disabled", "wheelchair"]
+    },
+    {
+      "id": "recurring", "label": "Recurring problem", "points": 1,
+      "keywords": ["again", "still", "third time", "second time"]
+    },
+    {
+      "id": "low_priority", "label": "Tenant says it can wait", "points": -2,
+      "keywords": ["no rush", "not urgent", "when you get a chance", "whenever", "no hurry"]
+    }
+  ],
+  "thresholds": { "emergency": 8, "urgent": 4 },
+  "urgency": {
+    "emergency": { "label": "Emergency", "target": "The vendor is asked to attend as soon as possible, aiming for within 4 hours." },
+    "urgent": { "label": "Urgent", "target": "The vendor is asked to attend within 24 hours." },
+    "routine": { "label": "Routine", "target": "The vendor will book a visit within 5 working days." }
+  },
+  "templates": {
+    "tenant_subject": "{subject_prefix}We've got your request ({ticket})",
+    "tenant_body": "Hi {tenant_first},\n\nThanks for reporting this. Your request for {unit} is logged as {ticket}.\n\n{safety}Priority: {urgency_label}. {target}\nWe've passed it to {vendor_name}. They will contact you to arrange access.\n\nYou'll get another update when a visit is booked.\n\n{desk_name}",
+    "vendor_subject": "{subject_prefix}Work order {ticket}: {trade_label} at {unit}",
+    "vendor_body": "Hello {vendor_name},\n\nNew work order {ticket}.\n\nProperty: {unit}\nTenant: {tenant_name} ({tenant_email})\nTrade: {trade_label}\nPriority: {urgency_label}. {target}\n\nTenant's description:\n\"{text}\"\n\nPlease reply to confirm and give an arrival time.\n\n{desk_name}",
+    "manager_subject": "{urgency_label}: {trade_label} request {ticket} routed to {vendor_name}",
+    "manager_body": "{ticket} | {unit} | via {channel}\n\nUrgency: {urgency_label} (score {score})\nWhy: {reasons}\nTrade: {trade_label} ({trade_why})\nVendor: {vendor_name} ({route_why})\n{manager_safety}\nTenant and vendor have been notified. Logged to the request sheet."
+  }
+}

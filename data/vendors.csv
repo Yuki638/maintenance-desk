@@ -1,0 +1,8 @@
+id,name,trades,email,phone,after_hours,priority
+V01,Sample Plumbing (daytime),plumbing,plumbing-day@example.com,555-0101,no,1
+V02,Sample Plumbing 24/7,plumbing,plumbing-247@example.com,555-0102,yes,2
+V03,Sample Electrical 24/7,electrical,electrical@example.com,555-0103,yes,1
+V04,Sample Heating & Cooling 24/7,hvac,hvac@example.com,555-0104,yes,1
+V05,Sample Appliance Repair,appliance,appliance@example.com,555-0105,no,1
+V06,Sample Pest Control,pest,pest@example.com,555-0106,no,1
+V07,Sample Handyman,other;appliance,handyman@example.com,555-0107,yes,2
