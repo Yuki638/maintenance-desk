@@ -198,7 +198,7 @@
         el('path', { d: `M690 ${G.ground} V40`, class: 'riser' }, rail);
         text(rail, 770, 40, 'TRADES ON CALL', 'lbl-rail');
       } else {
-        text(rail, 32, 790, 'TRADES ON CALL · SAMPLE VENDORS', 'lbl-rail');
+        text(rail, 32, 768, 'TRADES ON CALL · SAMPLE VENDORS', 'lbl-rail');
       }
       this.rows = {};
       for (const r of L.rows) {
@@ -324,10 +324,11 @@
       const g = this.svg.querySelector('#flat-' + flatId);
       const pin = g.querySelector('.pin');
       pin.replaceChildren();
-      const bg = g.querySelector('.flat-bg');
-      const x = flatId[1] === 'A' ? 270 : 452;
+      // sits just outside the flat number, whatever size the layout draws it at
+      const b = g.querySelector('.lbl-flat').getBBox();
+      const x = flatId[1] === 'A' ? b.x - 9 : b.x + b.width + 9;
       pin.setAttribute('class', 'pin u-' + urgency);
-      el('circle', { cx: x, cy: +bg.getAttribute('y') + 22, r: 6, class: 'pin-dot' }, pin);
+      el('circle', { cx: x, cy: b.y + b.height / 2, r: 6, class: 'pin-dot' }, pin);
     },
 
     restore(state) {

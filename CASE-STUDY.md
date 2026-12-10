@@ -2,10 +2,12 @@
 
 *A Yuki Works studio project. It was built as a showcase, not for a client. All tenants, vendors and addresses in it are fictional.*
 
-- **Live demo:** https://yuki638.github.io/maintenance-desk/ (try `?sample=1001` for the gas-leak emergency)
+- **Live demo:** https://yuki638.github.io/maintenance-desk/ (try `?sample=1002` for the burst pipe)
 - **Code:** https://github.com/Yuki638/maintenance-desk
 
-![Overview: a gas-smell request run through the desk](shots/01-overview-gas-emergency.png)
+![Alder Court after the morning's ten requests: the socket in flat 2A stamped emergency and sent down the line to the electrician on call](case/cover.jpg)
+
+A 14-second loop of the desk at work is in [`case/loop.mp4`](case/loop.mp4) (poster: `case/loop.jpg`).
 
 ## The problem
 
@@ -38,7 +40,7 @@ Tenant request ──► Intake ──► Triage ──► Route ──► Notif
 4. **Notify.** It writes three messages. The tenant gets a reference, a priority and what happens next. For emergencies, **safety advice comes first** (for gas: leave, don't touch switches, call the emergency number from outside). The vendor gets a work order, and the manager gets a summary with the reasoning.
 5. **Log.** One row per request goes into the request sheet.
 
-![Triage, routing and the generated tenant message for the emergency](shots/02-triage-route-messages.png)
+![A burst pipe in flat 4B: water drips through the slab, the ticket is stamped emergency and the job runs to the 24/7 plumber](case/02-burst-pipe-desktop.jpg)
 
 ## How it's built
 
@@ -48,19 +50,41 @@ The rules live in **one file, `rules.json`**: keywords, points, thresholds, resp
 | --- | --- | --- |
 | **n8n workflow** | Webhook + Gmail Trigger → Normalize (Code) → Google Sheets *Vendors* → Triage/route (Code) → Gmail to tenant, IF vendor → Gmail work order, Gmail to manager, Sheets append to *Requests*. Credentials and sheet ID are `REPLACE_ME` placeholders. | A test checks the wiring. Another runs both Code nodes in Node with n8n's `$input` / `$()` stubbed and checks the output. A third fails if the workflow is out of date with the rules. |
 | **Python runner** (`desk.py`) | Standard library only. Reads a CSV or JSON inbox and a vendor CSV. Dry run (the default) prints every message; `--send` uses SMTP from environment variables. Appends to a CSV log and rejects requests with missing fields. | 22 `unittest` tests: triage (emergency, urgent, routine, negative signals, whole-word matching, curly apostrophes), routing (24/7 preference, handyman fallback, no vendor), the runner (dry run never touches SMTP, CSV inbox, bad rows). |
-| **Demo page** | Static HTML/CSS/JS on GitHub Pages, running the same `triage.js` as the n8n Code node. Pick one of 10 sample requests or type your own, then watch the pipeline step through. Matched words are highlighted, the score meter shows the thresholds, and there are tabs for the three messages, a request sheet that fills up, and a run log. | A parity test runs `triage.js` under Node on the sample inbox plus extra cases. It asserts the messages and log rows are identical to Python's. Checked in the browser at desktop and 375px, with keyboard tabs, no console errors, and a reduced-motion fallback. |
+| **Demo page** | Static HTML/CSS/JS on GitHub Pages, running the same `triage.js` as the n8n Code node. A section drawing of a fictional block of ten flats is the interface (see *The demo* below). | A parity test runs `triage.js` under Node on the sample inbox plus extra cases and asserts the messages and log rows are identical to Python's. Scripted browser checks at 1440, 1600, 1024, 390 and 375 px: flat clicks, keyboard, interrupting a run, rewritten requests, the full morning, tabs, reduced motion, no console errors, no sideways scroll. |
 
 The n8n Code node is generated from `rules.json` and `triage.js` by `n8n/build_workflow.py`, so the workflow, the runner and the demo can't drift apart without a test failing.
 
-![Urgent case: no heating with a newborn at home](shots/03-urgent-heating-newborn.png)
+## The demo
 
-![The demo at 390px wide](shots/04-mobile-375.png)
+The first version of the page looked like a generic admin panel: cards, badges, a pipeline list. The redesign makes **the building the interface**, so the automation is something you watch happen to a place rather than read about.
+
+- **A cut-away section of Alder Court**, drawn like an architect's section with the front taken off: five storeys, two flats each, bathroom, kitchen and living room, hatched slabs, a stair core and a plant room. Each flat is a button. Tap one and its tenant's request comes in: the flat lights up and the fixture it's about (the stove, the sink, the socket behind the TV) turns red and pings. A burst pipe drips through the slab into the flat below.
+- **The triage is stamped.** A work-order ticket is torn off with the tenant's words, matched words underlined. The points tick onto it one line at a time, then a rubber stamp comes down: EMERGENCY in crimson, URGENT in ochre, ROUTINE in green. This is the page's one signature moment. A small stamp also lands on the flat in the drawing.
+- **The job travels along a drawn line** from the fixture, down to the floor, along the riser and across to the trade on call, like a route on a transit diagram. The trade's box goes dark, its lamp lights and the vendor's name is written in.
+- **A split-flap dispatch board**, the only black element on the page, gets a row per job. The letters flip as the status moves through RECEIVED, TRIAGED, DISPATCHED, NOTIFIED and LOGGED. A finished job leaves a coloured pin beside its flat number.
+- Below that are the three drafted notes (tenant, vendor, manager), a desk log of every step, and the rules as *General notes* with the schedule of urgency signals.
+- **Play the morning** runs all ten sample requests in the order they arrived.
+
+![The dispatch board after the morning, with the drafted notes and the desk log](case/03-dispatch-board-desktop.jpg)
+
+**Art direction.** Warm drafting paper (#F1ECE2) and near-black ink, the studio crimson used only as stamp ink and for emergencies, ochre for urgent, green-grey for routine. Archivo is the only sans: wide and heavy for headlines, condensed capitals for drawing labels. Martian Mono is used for the ticket, the board and the log. The references (Perec, Chris Ware's *Building Stories*, Atelier Bow-Wow's section drawings, Solari departure boards, Beck's Tube map, office rubber stamps) are written down in [REFERENCES.md](REFERENCES.md), with what was taken from each.
+
+**Motion** is tied to what the desk is doing: the ticket drops in, lines tick on, the stamp lands with a small overshoot and the ticket thuds, the route draws with an ease-in-out and carries a dot, and the flaps flip. With reduced motion the whole run happens instantly, with no pings, drips or flaps.
+
+**Phone** is its own composition, not a squeezed desktop. The drawing comes first and is redrawn for a narrow screen: the trades sit in a 3×2 grid under the building, the route uses lanes below the plant room, labels are larger and room names are dropped. The board drops to flat, priority and status.
+
+![On a phone: the building and its trades, the stamped ticket, the board](case/05-phone-building-ticket-board.jpg)
+
+![How it decides: the rules as general notes, with the schedule of urgency signals](case/04-how-it-decides-desktop.jpg)
+
+**Measured.** Lighthouse mobile on the live page: Performance 100, Accessibility 100, Best Practices 100, SEO 100. The page is about 76 KB of HTML, CSS and JS (uncompressed) plus two variable fonts, with no framework and no build step. Flats are keyboard buttons with spoken labels, the board has a plain-text version of every row for screen readers, and the message tabs follow the ARIA tabs pattern.
 
 ## Stack
 
 - **n8n**: Webhook, Gmail Trigger, Code, Google Sheets, IF, Gmail
 - **Python 3**, standard library only: `csv`, `json`, `re`, `smtplib`, `argparse`, `unittest`
-- **Vanilla HTML, CSS and JavaScript**, no build step, hosted on **GitHub Pages**
+- **Vanilla HTML, CSS, SVG and JavaScript**, no build step, hosted on **GitHub Pages**
+- **Archivo** and **Martian Mono** (SIL Open Font License), self-hosted
 - Node is used only by the tests, to run the JS
 
 ## Honest limitations
@@ -73,3 +97,5 @@ The n8n Code node is generated from `rules.json` and `triage.js` by `n8n/build_w
 - **First response only.** There is no follow-up lifecycle (visit booked, job done), no escalation if a vendor doesn't confirm, and no de-duplication of repeat reports.
 - **Safety advice is generic.** It tells people to call their local emergency number; a real deployment should use the local numbers and the manager's own procedures. The desk never calls anyone itself.
 - **Logs contain tenant contact details.** A real deployment needs a retention policy and access control on the sheet.
+- **The drawing is fixed at ten flats.** Alder Court is a fictional, hand-built SVG section, and which fixture lights up is picked by a short keyword list. A real deployment would need its own building drawn, or a plainer view for large portfolios.
+- **The demo is a replay, not a live desk.** The board, pins and log live in the page and reset on reload. Times on the board are the sample requests' own times.
