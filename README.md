@@ -14,7 +14,9 @@ A Yuki Works studio showcase project. The tenants, vendors and addresses are fic
 | `n8n/maintenance-desk.workflow.json` | Importable n8n workflow: Webhook + Gmail Trigger → Normalize → Google Sheets (vendors) → Triage/route → Gmail ×3 + Sheets log. Credentials are placeholders. |
 | `desk.py` | Python runner, standard library only. Reads a CSV or JSON inbox, prints the messages (dry run, the default) or sends them over SMTP with `--send`, and appends to a CSV log. |
 | `test_desk.py` | Tests for triage, routing and the runner. They also check that the JS and Python versions agree and that the n8n Code nodes run. |
-| `index.html`, `app.js`, `triage.js`, `style.css` | The demo page (static, GitHub Pages). `?sample=1001` opens it with a sample already running. |
+| `index.html`, `app.js`, `building.js`, `triage.js`, `style.css` | The demo page (static, GitHub Pages): a section drawing of Alder Court, a fictional block of ten flats. Tap a flat and its request is lit, stamped, run down a drawn line to the trade on call and posted on a split-flap dispatch board. `?sample=1002` opens it with that request running. |
+| `assets/fonts/` | Archivo and Martian Mono (SIL Open Font License, licence files alongside). |
+| `REFERENCES.md` | The references behind the demo's art direction. |
 | `data/` | Sample vendor sheet and 10 sample requests. |
 
 ## How it decides

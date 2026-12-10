@@ -3,162 +3,144 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Maintenance Desk: tenant repair requests, triaged and routed automatically</title>
-  <meta name="description" content="A Yuki Works studio project: tenant maintenance requests are triaged by transparent rules, routed to the right vendor, and every party is updated and logged. Live demo with sample data.">
-  <meta name="theme-color" content="#0E0F13">
+  <title>Maintenance Desk: the building reports, the desk dispatches</title>
+  <meta name="description" content="A Yuki Works automation, shown on a fictional block of flats. Tenant repair requests are scored by readable rules, stamped, routed to the right trade, posted on a dispatch board and logged. Sample data, nothing is sent.">
+  <meta name="theme-color" content="#F1ECE2">
   <link rel="icon" href="assets/icon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
-  <link rel="preconnect" href="https://api.fontshare.com">
-  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
-  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@500,600&f[]=satoshi@400,500,700&display=swap">
+  <link rel="preload" href="assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/martian-mono-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip" href="#demo">Skip to the demo</a>
+  <a class="skip" href="#desk">Skip to the desk</a>
 
-  <header class="top">
-    <span class="brand">
-      <img src="assets/icon-64.png" alt="" width="32" height="32">
-      <span>Yuki Works</span>
-    </span>
-    <a class="top__link" href="https://github.com/Yuki638/maintenance-desk">View the code</a>
+  <header class="bar">
+    <a class="mark" href="#top">
+      <svg viewBox="0 0 32 32" aria-hidden="true" class="mark__icon"><path d="M4 14 16 4l12 10v14H4z"/><path d="M10 28V18h5v10M18 18h5v5h-5z"/></svg>
+      <span class="mark__name">Maintenance Desk</span>
+      <span class="mark__by">a Yuki Works automation</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#desk">The building</a>
+      <a href="#board">The board</a>
+      <a href="#how">How it decides</a>
+      <a href="https://github.com/Yuki638/maintenance-desk">Code</a>
+    </nav>
+    <p class="bar__note"><span class="dot" aria-hidden="true"></span>Sample data<span class="bar__more">&nbsp;· nothing is sent</span></p>
   </header>
 
-  <main>
-    <section class="hero" aria-labelledby="title">
-      <p class="eyebrow">Automation · studio project</p>
-      <h1 id="title">Maintenance Desk</h1>
-      <p class="lede">A tenant reports a repair. The desk sorts out how urgent it is and which trade it needs, picks the right vendor, writes to the tenant, vendor and manager, and logs it. Every decision comes with its reasons.</p>
-      <ul class="chips" aria-label="About this demo">
-        <li>Rules you can read, no black box</li>
-        <li>n8n workflow + Python runner</li>
-        <li>Sample data: nothing is sent</li>
-      </ul>
+  <main id="top">
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow">Alder Court · a fictional block of ten flats</p>
+      <h1 id="title"><span>The building reports.</span> <span>The desk dispatches.</span></h1>
+      <p class="lede">Tap a flat. Its tenant’s repair request is scored by rules you can read, stamped, sent down the line to the right trade and posted on the board. Tenant, vendor and manager hear back. Everything is logged.</p>
     </section>
 
-    <section id="demo" class="demo" aria-labelledby="demo-title">
-      <h2 id="demo-title" class="visually-hidden">Live demo</h2>
+    <section class="stage" id="desk" aria-label="The desk">
+      <div class="side">
+        <form class="composer" id="composer">
+          <p class="composer__from" id="from"><span class="k">Reporting from</span> <strong id="from-flat">Flat 3A</strong> <span id="from-who"></span></p>
+          <label class="composer__label" for="request-text">Request</label>
+          <textarea id="request-text" rows="3" maxlength="1000" spellcheck="true"></textarea>
+          <p class="composer__hint" id="hint">Tap any flat in the drawing to report from it, or rewrite the request: try adding “no rush” or “we have a baby”.</p>
+          <div class="composer__actions">
+            <button type="submit" class="btn btn--ink" id="run">Send to the desk</button>
+            <button type="button" class="btn btn--line" id="morning" aria-pressed="false">Play the morning</button>
+          </div>
+        </form>
 
-      <form class="panel intake" id="intake-form">
-        <fieldset>
-          <legend><span class="step-no">1</span> Pick a sample request</legend>
-          <div class="samples" id="samples"><p class="muted">Loading sample requests…</p></div>
-        </fieldset>
-        <label class="field" for="request-text">
-          <span><span class="step-no">2</span> …or write your own</span>
-          <textarea id="request-text" rows="4" maxlength="1000" spellcheck="true"></textarea>
-        </label>
-        <p class="hint" id="custom-hint">Edit the text to see how the rules react, e.g. add “no rush” or “we have a baby”.</p>
-        <button type="submit" class="run" id="run">Run the desk</button>
-      </form>
+        <article class="ticket" id="ticket" aria-labelledby="ticket-title" hidden>
+          <header class="ticket__head">
+            <h2 id="ticket-title" class="ticket__title">Work order <span id="t-no"></span></h2>
+            <p class="ticket__meta" id="t-meta"></p>
+          </header>
+          <blockquote class="ticket__quote" id="t-quote"></blockquote>
+          <ol class="ticket__lines" id="t-lines" aria-label="Urgency points"></ol>
+          <div class="ticket__foot">
+            <dl class="ticket__sum">
+              <div><dt>Score</dt><dd id="t-score"></dd></div>
+              <div><dt>Trade</dt><dd id="t-trade"></dd></div>
+              <div class="ticket__vendor"><dt>Vendor</dt><dd id="t-vendor"></dd></div>
+            </dl>
+            <p class="stamp" id="t-stamp" aria-hidden="true"></p>
+          </div>
+          <div class="ticket__safety" id="t-safety" hidden></div>
+        </article>
+      </div>
 
-      <div class="output">
-        <ol class="pipeline" id="pipeline" aria-label="Pipeline">
-          <li data-step="intake"><span class="dot" aria-hidden="true"></span><strong>Intake</strong><span class="state">waiting</span></li>
-          <li data-step="triage"><span class="dot" aria-hidden="true"></span><strong>Triage</strong><span class="state">waiting</span></li>
-          <li data-step="route"><span class="dot" aria-hidden="true"></span><strong>Route</strong><span class="state">waiting</span></li>
-          <li data-step="notify"><span class="dot" aria-hidden="true"></span><strong>Notify</strong><span class="state">waiting</span></li>
-          <li data-step="log"><span class="dot" aria-hidden="true"></span><strong>Log</strong><span class="state">waiting</span></li>
-        </ol>
-        <p class="visually-hidden" id="status" role="status" aria-live="polite"></p>
+      <figure class="drawing">
+        <svg id="building" class="building" role="group" aria-label="Section drawing of Alder Court. Each flat is a button; the trades on call are listed beside the building."></svg>
+        <figcaption class="drawing__cap"><span>Section A–A, front removed</span><span>Ten flats · six trades on call</span></figcaption>
+      </figure>
+      <p class="visually-hidden" id="status" role="status" aria-live="polite"></p>
+    </section>
 
-        <section class="panel runlog" aria-labelledby="runlog-title">
-          <h3 id="runlog-title">Run log</h3>
-          <ol id="runlog" class="runlog__lines"><li class="muted">Pick a request and press “Run the desk”.</li></ol>
-        </section>
-
-        <div class="cards">
-          <article class="panel card" id="card-intake" hidden>
-            <h3>Request</h3>
-            <p class="meta" id="intake-meta"></p>
-            <blockquote id="intake-text"></blockquote>
-            <p class="hint">Highlighted words are the ones the rules matched.</p>
-          </article>
-
-          <article class="panel card" id="card-triage" hidden>
-            <h3>Triage</h3>
-            <div class="verdict">
-              <span class="badge" id="urgency-badge"></span>
-              <span class="trade" id="trade-label"></span>
-            </div>
-            <div class="meter" id="meter" role="img"></div>
-            <h4>Why this urgency</h4>
-            <ul class="signals" id="signals"></ul>
-            <h4>Why this trade</h4>
-            <ul class="trades" id="trade-scores"></ul>
-          </article>
-
-          <article class="panel card" id="card-route" hidden>
-            <h3>Route</h3>
-            <p class="vendor" id="vendor-name"></p>
-            <p class="muted" id="vendor-why"></p>
-            <p class="meta" id="vendor-contact"></p>
-          </article>
-
-          <article class="panel card card--wide" id="card-notify" hidden>
-            <h3>Messages <span class="muted small">(demo: drafted, not sent)</span></h3>
-            <div class="tabs" role="tablist" aria-label="Generated messages" id="tabs">
-              <button role="tab" id="tab-tenant" aria-controls="msg-panel" aria-selected="true" data-who="tenant">Tenant</button>
-              <button role="tab" id="tab-vendor" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="vendor">Vendor</button>
-              <button role="tab" id="tab-manager" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="manager">Manager</button>
-            </div>
-            <div class="message" role="tabpanel" id="msg-panel" aria-labelledby="tab-tenant" tabindex="0">
-              <p class="meta"><span>To:</span> <span id="msg-to"></span></p>
-              <p class="subject" id="msg-subject"></p>
-              <pre id="msg-body"></pre>
-            </div>
-          </article>
-
-          <article class="panel card card--wide" id="card-log" hidden>
-            <h3>Request sheet</h3>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Request sheet, scrolls sideways">
-              <table>
-                <caption class="visually-hidden">Every request run in this session, newest first</caption>
-                <thead><tr><th scope="col">Ticket</th><th scope="col">Channel</th><th scope="col">Unit</th><th scope="col">Urgency</th><th scope="col">Trade</th><th scope="col">Vendor</th><th scope="col">Status</th></tr></thead>
-                <tbody id="log-rows"></tbody>
-              </table>
-            </div>
-          </article>
-        </div>
-
+    <section class="boardwrap" id="board" aria-labelledby="board-title">
+      <div class="boardwrap__head">
+        <h2 id="board-title">Dispatch board</h2>
+        <p>Every job gets a row. Its status flips as the desk works through it.</p>
+      </div>
+      <div class="board" id="board-grid">
+        <div class="board__cols" aria-hidden="true"><span>Time</span><span>Job</span><span>Flat</span><span>Priority</span><span>Vendor</span><span>Status</span></div>
+        <ol class="board__rows" id="board-rows" aria-label="Jobs"></ol>
       </div>
     </section>
 
-    <section class="how" aria-labelledby="how-title">
-      <h2 id="how-title">How it decides</h2>
-      <div class="how__grid">
-        <div>
-          <h3>Urgency = sum of signals</h3>
-          <p>Each signal found in the request adds points. <strong id="th-emergency">8</strong>+ is an emergency, <strong id="th-urgent">4</strong>+ is urgent, anything lower is routine. Emergencies put safety advice at the top of the tenant’s message.</p>
+    <section class="outbox" aria-label="What went out">
+      <div class="letters" id="letters">
+        <div class="section-head">
+          <h2>Three notes go out</h2>
+          <p>Drafted from the templates in <code>rules.json</code>. In the demo nothing is sent.</p>
         </div>
-        <div>
-          <h3>Trade = best keyword score</h3>
-          <p>Plumbing, electrical, appliance, HVAC, pest or general. The trade with the highest keyword score wins. No match means a general handyman.</p>
+        <div class="tabs" role="tablist" aria-label="Messages" id="tabs">
+          <button role="tab" id="tab-tenant" aria-controls="msg-panel" aria-selected="true" data-who="tenant">To the tenant</button>
+          <button role="tab" id="tab-vendor" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="vendor">To the vendor</button>
+          <button role="tab" id="tab-manager" aria-controls="msg-panel" aria-selected="false" tabindex="-1" data-who="manager">To the manager</button>
         </div>
-        <div>
-          <h3>Vendor = sheet lookup</h3>
-          <p>Vendors who cover the trade, best priority first. For emergencies, vendors with 24/7 cover go first. If nobody covers the trade, the handyman gets it.</p>
+        <div class="letter" role="tabpanel" id="msg-panel" aria-labelledby="tab-tenant" tabindex="0">
+          <p class="letter__to"><span>To</span> <span id="msg-to">–</span></p>
+          <p class="letter__subject" id="msg-subject">Send a request to see the messages.</p>
+          <pre class="letter__body" id="msg-body"></pre>
         </div>
       </div>
-      <details class="rules">
-        <summary>See every urgency signal</summary>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Urgency signals, scrolls sideways">
+      <div class="tape">
+        <div class="section-head"><h2>Desk log</h2><p>What the desk did, step by step.</p></div>
+        <ol class="tape__lines" id="runlog"><li class="tape__empty">Waiting for the first request.</li></ol>
+      </div>
+    </section>
+
+    <section class="notes" id="how" aria-labelledby="how-title">
+      <div class="section-head">
+        <p class="eyebrow">General notes</p>
+        <h2 id="how-title">How it decides</h2>
+      </div>
+      <ol class="notes__list">
+        <li><h3>Urgency is a sum of signals.</h3><p>Each signal found in a request adds points. <strong><span id="th-emergency">8</span>+</strong> is an emergency, <strong><span id="th-urgent">4</span>+</strong> is urgent, anything lower is routine. Emergencies put safety advice first in the tenant’s note.</p></li>
+        <li><h3>The trade is the best keyword score.</h3><p>Plumbing, electrical, appliance, heating, pest or general. The trade whose keywords score highest wins. If nothing matches, a general handyman gets it.</p></li>
+        <li><h3>The vendor comes from the sheet.</h3><p>Vendors who cover the trade, best priority first. In an emergency, vendors with 24/7 cover go first. If nobody covers the trade, the handyman gets it.</p></li>
+      </ol>
+      <details class="schedule">
+        <summary>Schedule of urgency signals</summary>
+        <div class="schedule__wrap" tabindex="0" role="region" aria-label="Urgency signals, scrolls sideways">
           <table>
             <thead><tr><th scope="col">Signal</th><th scope="col">Points</th><th scope="col">Matched words</th></tr></thead>
             <tbody id="rules-rows"></tbody>
           </table>
         </div>
       </details>
-      <p class="muted small">The same rules file runs in the n8n workflow (Webhook, Gmail, Google Sheets) and in the Python runner. <a href="https://github.com/Yuki638/maintenance-desk">Code, workflow and tests on GitHub</a>.</p>
+      <p class="notes__more">The same rules file drives the n8n workflow (Webhook, Gmail, Google Sheets) and the Python runner. <a href="https://github.com/Yuki638/maintenance-desk">Code, workflow and tests on GitHub</a>.</p>
     </section>
   </main>
 
   <footer class="foot">
-    <p>Made by Yuki Works</p>
-    <p class="muted small">A studio showcase project with made-up sample data. The vendors, tenants and addresses are fictional.</p>
+    <p class="foot__mark">Maintenance Desk</p>
+    <p>A Yuki Works studio project. Alder Court, its tenants and its vendors are fictional sample data, and no message is ever sent.</p>
+    <p><a href="https://github.com/Yuki638/maintenance-desk">Source on GitHub</a> · <a href="https://github.com/Yuki638/maintenance-desk/blob/main/CASE-STUDY.md">Case study</a></p>
   </footer>
 
   <script src="triage.js"></script>
+  <script src="building.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

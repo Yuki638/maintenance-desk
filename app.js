@@ -1,13 +1,24 @@
-// Demo page: runs the same triage.js the n8n workflow uses, one visible step at a time.
+// Demo page: the building is the interface. Runs the same triage.js the n8n workflow uses,
+// one visible step at a time: light the flat, stamp the ticket, run the line to the trade, flip the board.
+/* global Building, mdProcess, mdParseVendors */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const pause = ms => new Promise(r => setTimeout(r, reduceMotion.matches ? 0 : ms));
-  const STEPS = ['intake', 'triage', 'route', 'notify', 'log'];
-  const LABELS = { intake: 'Intake', triage: 'Triage', route: 'Route', notify: 'Notify', log: 'Log' };
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = window.matchMedia('(max-width: 719px)');
+  let speed = 1;
+  const pause = ms => new Promise(r => setTimeout(r, reduce.matches ? 0 : ms * speed));
 
-  let RULES, VENDORS, INBOX, selected = null, customCount = 0, current = null;
+  const VENDOR_SHORT = { V01: 'PLUMBING (DAY)', V02: 'PLUMBING 24/7', V03: 'ELECTRICAL 24/7', V04: 'HEAT+COOL 24/7', V05: 'APPLIANCE REPAIR', V06: 'PEST CONTROL', V07: 'HANDYMAN' };
+  const WIDTH = { time: 5, job: 7, flat: 2, pri: 9, vendor: 16, status: 10 };
+  const FLAP_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const MAX_ROWS = 8;
+  const FLIP = [{ transform: 'perspective(120px) rotateX(-75deg)', filter: 'brightness(.55)' }, { transform: 'none', filter: 'none' }];
+
+  let RULES, VENDORS, INBOX;
+  const BY_FLAT = {}, flatInfo = {};
+  const state = { pins: {}, vendors: {} };       // survives a redraw of the building
+  let selectedFlat = '3A', current = null, gen = 0, customCount = 0, morning = false;
 
   function el(tag, props, ...kids) {
     const n = document.createElement(tag);
@@ -16,16 +27,16 @@
     return n;
   }
   const signed = n => (n >= 0 ? '+' : '') + n;
-  const plainKeyword = k => k.replace(/\*$/, '…');
-
-  function summary(text) {
-    const s = text.replace(/^Subject:\s*/i, '').split(/(?<=[.!?])\s/)[0];
-    return s.length > 72 ? s.slice(0, 70).trimEnd() + '…' : s;
-  }
+  const plain = k => k.replace(/\*$/, '…');
+  const flatOf = unit => { const m = /Flat\s+(\w+)/i.exec(unit || ''); return m ? m[1].toUpperCase() : null; };
+  const hhmm = iso => { const d = iso ? new Date(iso) : new Date(); return isNaN(d) ? '--:--' : d.toISOString().slice(11, 16); };
+  const clock = () => new Date().toTimeString().slice(0, 8);
+  const status = text => { $('status').textContent = text; };
 
   // ---------- load ----------
   async function init() {
     try {
+      const ok = r => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r; };
       const [rules, vendors, inbox] = await Promise.all([
         fetch('rules.json').then(ok).then(r => r.json()),
         fetch('data/vendors.csv').then(ok).then(r => r.text()),
@@ -33,35 +44,58 @@
       ]);
       RULES = rules; VENDORS = mdParseVendors(vendors); INBOX = inbox;
     } catch (err) {
-      $('samples').replaceChildren(el('p', { className: 'muted', textContent: 'Could not load the sample data. Open this page from a web server, not as a local file.' }));
-      $('run').disabled = true;
+      $('hint').textContent = 'Could not load the sample data. Open this page from a web server, not as a local file.';
+      $('run').disabled = $('morning').disabled = true;
       return;
     }
-    renderSamples();
+    for (const r of INBOX) {
+      const id = flatOf(r.unit);
+      if (!id) continue;
+      BY_FLAT[id] = r;
+      const first = r.tenant_name.split(/\s+/)[0];
+      flatInfo[id] = { name: r.tenant_name, first, summary: r.text.replace(/^Subject:\s*/i, '') };
+    }
+    drawBuilding();
+    phone.addEventListener('change', drawBuilding);
     renderRules();
-    $('intake-form').addEventListener('submit', e => { e.preventDefault(); run(); });
     setupTabs();
-    // ?sample=1001 preselects a sample and runs it (deep link)
-    const wanted = new URLSearchParams(location.search).get('sample');
-    const start = INBOX.find(r => r.id === wanted) || INBOX[0];
-    $('sample-' + start.id).checked = true;
-    choose(start);
-    if (start.id === wanted) run();
-  }
-  function ok(res) { if (!res.ok) throw new Error(res.status + ' ' + res.url); return res; }
+    emptyBoard();
 
-  function renderSamples() {
-    const box = $('samples');
-    box.replaceChildren(...INBOX.map(r => {
-      const input = el('input', { type: 'radio', name: 'sample', value: r.id, id: 'sample-' + r.id });
-      input.addEventListener('change', () => choose(r));
-      return el('label', { className: 'sample', htmlFor: input.id }, input,
-        el('span', {}, summary(r.text), el('small', { textContent: r.channel + ' · ' + r.unit })));
-    }));
+    const svg = $('building');
+    svg.addEventListener('click', e => { const g = e.target.closest('.flat'); if (g) pick(g.dataset.flat); });
+    svg.addEventListener('keydown', e => {
+      const g = e.target.closest('.flat');
+      if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(g.dataset.flat); }
+    });
+    $('composer').addEventListener('submit', e => { e.preventDefault(); stopMorning(); run({ scroll: true }); });
+    $('morning').addEventListener('click', () => (morning ? stopMorning() : playMorning()));
+
+    // ?sample=1001 opens with that request running; otherwise the first flat plays once on arrival
+    const wanted = INBOX.find(r => r.id === new URLSearchParams(location.search).get('sample'));
+    selectFlat(wanted ? flatOf(wanted.unit) : selectedFlat);
+    await pause(wanted ? 200 : 700);
+    if (gen === 0) run();
   }
 
-  function choose(r) {
-    selected = r;
+  function drawBuilding() {
+    Building.render($('building'), phone.matches ? 'phone' : 'wide', flatInfo);
+    Building.restore(state);
+    Building.select(selectedFlat);
+  }
+
+  function pick(id) {
+    stopMorning();
+    selectFlat(id);
+    run();
+  }
+
+  function selectFlat(id) {
+    const r = BY_FLAT[id];
+    if (!r) return;
+    selectedFlat = id;
+    Building.select(id);
+    $('from-flat').textContent = 'Flat ' + id;
+    $('from-who').textContent = r.tenant_name + ' · ' + r.channel;
     $('request-text').value = r.text;
   }
 
@@ -71,122 +105,138 @@
     $('rules-rows').replaceChildren(...RULES.signals.map(s => el('tr', {},
       el('td', { textContent: s.label }),
       el('td', { textContent: signed(s.points) }),
-      el('td', { textContent: s.keywords.map(plainKeyword).join(', ') }))));
+      el('td', { textContent: s.keywords.map(plain).join(', ') }))));
   }
 
-  // ---------- run ----------
+  // ---------- one job, five visible steps ----------
   function buildRequest() {
     const text = $('request-text').value.trim();
-    if (selected && text === selected.text.trim()) return selected;
+    const base = BY_FLAT[selectedFlat];
+    if (text === base.text.trim()) return base;
     customCount += 1;
-    const base = selected || { tenant_name: 'Demo Tenant', tenant_email: 'you@example.com', unit: 'Demo flat', channel: 'web form' };
     return { ...base, id: 'C' + String(customCount).padStart(3, '0'), channel: 'web form', received_at: new Date().toISOString(), text };
   }
 
-  async function run() {
+  async function run(opts) {
     const text = $('request-text').value.trim();
     if (!text) {
-      $('custom-hint').textContent = 'Write a request first (or pick a sample).';
+      $('hint').textContent = 'Write a request first, or tap a flat in the drawing.';
       $('request-text').focus();
       return;
     }
-    const btn = $('run');
-    btn.disabled = true;
-    btn.textContent = 'Running…';
+    const my = ++gen;
+    const live = () => my === gen;
     const req = buildRequest();
+    const flat = flatOf(req.unit) || selectedFlat;
     const p = mdProcess(req, RULES, VENDORS);
+    const t = p.triage;
+    const fixture = Building.fixtureFor(req.text, t.trade);
+    const label = RULES.urgency[t.urgency].label;
     current = p;
-
-    for (const s of STEPS) setState(s, '', 'waiting');
-    for (const id of ['card-intake', 'card-triage', 'card-route', 'card-notify']) $(id).hidden = true;
-    $('runlog').replaceChildren();
-    if (window.matchMedia('(max-width: 960px)').matches) {
-      $('pipeline').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    if (opts && opts.scroll && phone.matches) {
+      $('building').scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'start' });
     }
 
-    await step('intake', async () => {
-      renderIntake(req, p);
-      await line('Request received via ' + req.channel + ' from ' + req.tenant_name + ', ' + req.unit);
-      await line('Ticket ' + p.log.ticket + ' opened');
-    });
+    // 1. intake: the flat lights up, a ticket is cut, the board gets a row
+    status('Flat ' + flat + ': request received.');
+    Building.light(flat, fixture, '');
+    if (t.signals.some(s => s.id === 'flooding')) Building.drip(flat);
+    showTicket(req, p);
+    const row = addRow(req, flat, p);
+    tape(p.log.ticket + ' · Flat ' + flat, 'head');
+    tape('Received by ' + req.channel + ' from ' + req.tenant_name);
+    await pause(750); if (!live()) return;
 
-    await step('triage', async () => {
-      renderTriage(p.triage, req.text);
-      const t = p.triage;
-      if (!t.signals.length) await line('No urgency signals found');
-      for (const s of t.signals) await line(signed(s.points).padStart(3) + '  ' + s.label + '  ("' + s.hits.map(plainKeyword).join('", "') + '")');
-      const th = RULES.thresholds;
-      const band = t.urgency === 'emergency' ? '≥ ' + th.emergency : t.urgency === 'urgent' ? '≥ ' + th.urgent : '< ' + th.urgent;
-      await line('Score ' + t.score + ' ' + band + ' → ' + t.urgency.toUpperCase(), t.urgency === 'emergency');
-      const ranked = Object.entries(t.trade_scores).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-      await line(ranked.length
-        ? 'Trade scores: ' + ranked.map(([k, n]) => k + ' ' + n).join(', ') + ' → ' + RULES.trades[t.trade].label
-        : 'No trade keywords matched → ' + RULES.trades.other.label);
-      if (t.advice.length) await line('Safety advice will go first in the tenant message', true);
-    });
+    // 2. triage: points tick onto the ticket, then the stamp comes down
+    if (!t.signals.length) addLine('0', 'No urgency signals', '');
+    for (const s of t.signals) {
+      addLine(signed(s.points), s.label, '“' + s.hits.map(plain).join('”, “') + '”', s.points < 0);
+      await pause(240); if (!live()) return;
+    }
+    $('t-score').textContent = t.score;
+    $('t-trade').textContent = RULES.trades[t.trade].label.replace(' (HVAC)', '');
+    await pause(260); if (!live()) return;
+    stamp(label, t.urgency);
+    Building.stamp(flat, label, t.urgency);
+    $('flat-' + flat).dataset.u = t.urgency;
+    flapRow(row, { pri: label, status: 'TRIAGED' });
+    const th = RULES.thresholds;
+    const band = t.urgency === 'emergency' ? '≥ ' + th.emergency : t.urgency === 'urgent' ? '≥ ' + th.urgent : '< ' + th.urgent;
+    tape('Score ' + t.score + ' ' + band + ' → ' + label.toUpperCase(), t.urgency === 'emergency' ? 'warn' : '');
+    tape('Trade → ' + RULES.trades[t.trade].label);
+    if (t.advice.length) {
+      $('t-safety').replaceChildren(el('strong', { textContent: 'Safety first' }), t.advice.join(' '));
+      $('t-safety').hidden = false;
+      tape('Safety advice goes first in the tenant note', 'warn');
+    }
+    await pause(700); if (!live()) return;
 
-    await step('route', async () => {
-      renderRoute(p);
-      const covering = VENDORS.filter(v => v.trades.includes(p.triage.trade)).length;
-      await line('Vendor sheet: ' + VENDORS.length + ' vendors, ' + covering + ' cover ' + p.triage.trade);
-      await line('→ ' + (p.vendor ? p.vendor.name : 'UNASSIGNED') + ' (' + p.route_why + ')');
-    });
+    // 3. route: the job runs down the drawn line to its trade
+    const vendorName = p.vendor ? p.vendor.name : 'Manager assigns';
+    await Building.dispatch(flat, fixture, t.trade, t.urgency, reduce.matches ? 0 : 1300 * speed);
+    if (!live()) return;
+    Building.setVendor(t.trade, vendorName);
+    state.vendors[t.trade] = vendorName;
+    $('t-vendor').textContent = vendorName;
+    flapRow(row, { vendor: p.vendor ? (VENDOR_SHORT[p.vendor.id] || p.vendor.name) : 'MANAGER', status: 'DISPATCHED' });
+    tape('Routed to ' + vendorName + ' (' + p.route_why + ')');
+    await pause(520); if (!live()) return;
 
-    await step('notify', async () => {
-      renderMessages(p.messages);
-      for (const who of ['tenant', 'vendor', 'manager']) {
-        const m = p.messages[who];
-        if (m) await line(who[0].toUpperCase() + who.slice(1) + ' email drafted → ' + m.to);
-      }
-      await line('Demo mode: drafted only, nothing is sent');
-    });
+    // 4. notify: three notes drafted, none sent
+    renderMessages(p.messages);
+    flapRow(row, { status: 'NOTIFIED' });
+    for (const who of ['tenant', 'vendor', 'manager']) {
+      const m = p.messages[who];
+      if (m) tape('Note to the ' + who + ' drafted → ' + m.to);
+    }
+    tape('Demo: drafted only, nothing is sent');
+    await pause(460); if (!live()) return;
 
-    await step('log', async () => {
-      addLogRow(p.log);
-      await line('Row appended to request sheet: ' + p.log.ticket + ' | ' + p.log.urgency + ' | ' + p.log.trade + ' | ' + p.log.vendor);
-    });
-
-    status('Done. ' + RULES.urgency[p.triage.urgency].label + ', ' + RULES.trades[p.triage.trade].label + ', routed to ' + (p.vendor ? p.vendor.name : 'the manager') + '.');
-    btn.disabled = false;
-    btn.textContent = 'Run the desk';
+    // 5. log: a pin on the flat, the row settles
+    Building.pin(flat, t.urgency);
+    state.pins[flat] = t.urgency;
+    flapRow(row, { status: 'LOGGED' });
+    row.classList.add('is-done');
+    tape('Row appended to the request sheet: ' + p.log.ticket + ' | ' + t.urgency + ' | ' + t.trade);
+    row.querySelector('.visually-hidden').textContent = rowText(req, flat, label, vendorName, 'logged');
+    status('Done. Flat ' + flat + ': ' + label + ', ' + RULES.trades[t.trade].label + ', sent to ' + vendorName + '.');
   }
 
-  async function step(name, fn) {
-    const i = STEPS.indexOf(name) + 1;
-    setState(name, 'active', 'running');
-    status('Step ' + i + ' of 5: ' + LABELS[name]);
-    await pause(420);
-    await fn();
-    await pause(260);
-    setState(name, 'done', 'done');
-  }
-
-  function setState(name, cls, text) {
-    const li = $('pipeline').querySelector('[data-step="' + name + '"]');
-    li.className = cls;
-    li.querySelector('.state').textContent = text;
-  }
-
-  function status(text) { $('status').textContent = text; }
-
-  async function line(text, warn) {
-    const now = new Date();
-    const stamp = now.toTimeString().slice(0, 8);
-    const li = el('li', {}, el('time', { dateTime: now.toISOString(), textContent: stamp }), el('span', { textContent: text, className: warn ? 'warn' : '' }));
-    const box = $('runlog');
-    box.append(li);
-    box.scrollTop = box.scrollHeight;
-    await pause(140);
-  }
-
-  // ---------- render ----------
-  function renderIntake(req, p) {
-    $('intake-meta').textContent = p.log.ticket + ' · ' + req.channel + ' · ' + req.tenant_name + ' · ' + req.unit;
+  // ---------- the ticket ----------
+  function showTicket(req, p) {
+    const tk = $('ticket');
+    $('t-no').textContent = p.log.ticket;
+    $('t-meta').textContent = req.channel + ' · ' + hhmm(req.received_at) + ' · ' + req.tenant_name;
     const words = [];
     for (const s of p.triage.signals) words.push(...s.hits);
-    for (const spec of Object.values(RULES.trades)) words.push(...Object.keys(spec.keywords));
-    $('intake-text').replaceChildren(...highlight(req.text.replace(/\u2019/g, "'"), words));
-    $('card-intake').hidden = false;
+    words.push(...p.triage.trade_hits);
+    $('t-quote').replaceChildren(...highlight(req.text.replace(/\u2019/g, "'"), words));
+    $('t-lines').replaceChildren();
+    for (const id of ['t-score', 't-trade', 't-vendor']) $(id).textContent = '…';
+    $('t-safety').hidden = true;
+    const st = $('t-stamp');
+    st.className = 'stamp';
+    st.textContent = '';
+    tk.hidden = false;
+    tk.classList.remove('is-new', 'is-thud');
+    void tk.offsetWidth;
+    tk.classList.add('is-new');
+  }
+
+  function addLine(pts, label, words, neg) {
+    $('t-lines').append(el('li', {},
+      el('span', { className: 'pts' + (neg ? ' neg' : ''), textContent: pts }),
+      el('span', {}, label + ' ', el('span', { className: 'w', textContent: words }))));
+  }
+
+  function stamp(label, urgency) {
+    const st = $('t-stamp'), tk = $('ticket');
+    st.textContent = label;
+    st.className = 'stamp';
+    tk.classList.remove('is-new', 'is-thud');
+    void st.offsetWidth;
+    st.className = 'stamp is-in u-' + urgency;
+    tk.classList.add('is-thud');
   }
 
   function highlight(text, keywords) {
@@ -215,57 +265,79 @@
     return out;
   }
 
-  function renderTriage(t, text) {
-    const badge = $('urgency-badge');
-    badge.textContent = RULES.urgency[t.urgency].label;
-    badge.className = 'badge badge--' + t.urgency;
-    $('trade-label').textContent = RULES.trades[t.trade].label;
-
-    const th = RULES.thresholds;
-    const max = Math.max(12, t.score + 2);
-    const pct = n => (Math.max(0, Math.min(n, max)) / max * 100) + '%';
-    const meter = $('meter');
-    const fill = el('div', { className: 'meter__fill is-' + t.urgency });
-    fill.style.width = '0%';
-    const score = el('span', { className: 'meter__score', textContent: 'score ' + t.score });
-    score.style.left = pct(t.score);
-    const tick = (n, label) => { const d = el('div', { className: 'meter__tick' }, el('span', { textContent: label + ' ' + n })); d.style.left = pct(n); return d; };
-    meter.replaceChildren(fill, tick(th.urgent, 'urgent'), tick(th.emergency, 'emergency'), score);
-    meter.setAttribute('aria-label', 'Urgency score ' + t.score + '. Urgent from ' + th.urgent + ', emergency from ' + th.emergency + '.');
-    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = pct(t.score); }));
-
-    $('signals').replaceChildren(...(t.signals.length ? t.signals.map(s => el('li', {},
-      el('span', { className: 'pts' + (s.points < 0 ? ' neg' : ''), textContent: signed(s.points) }),
-      el('span', {}, s.label + ' ', el('span', { className: 'words', textContent: '“' + s.hits.map(plainKeyword).join('”, “') + '”' })))) :
-      [el('li', {}, el('span', { className: 'pts', textContent: '0' }), el('span', { textContent: 'No urgency signals, so routine' }))]));
-
-    const ranked = Object.entries(RULES.trades).map(([k, spec]) => {
-      const hits = Object.keys(spec.keywords).filter(w => mdHit(w, mdNormalize(text)));
-      return [k, t.trade_scores[k], hits];
-    }).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-    const top = ranked.length ? ranked[0][1] : 1;
-    $('trade-scores').replaceChildren(...(ranked.length ? ranked.map(([k, n, hits]) => {
-      const bar = el('span', { className: 'bar' }, el('i'));
-      bar.firstChild.style.width = (n / top * 100) + '%';
-      return el('li', { className: k === t.trade ? 'win' : '' },
-        el('span', { textContent: RULES.trades[k].label.replace(' (HVAC)', '') + ' ' + n }),
-        el('span', {}, bar, el('span', { className: 'words', textContent: hits.map(plainKeyword).join(', ') })));
-    }) : [el('li', {}, el('span', { textContent: 'General' }), el('span', { className: 'words', textContent: 'no trade keywords matched' }))]));
-    $('card-triage').hidden = false;
+  // ---------- the split-flap board ----------
+  function field(name) {
+    const f = el('span', { className: 'field f-' + name });
+    f.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < WIDTH[name]; i++) f.append(el('span', { className: 'c', textContent: ' ' }));
+    return f;
   }
 
-  function renderRoute(p) {
-    $('vendor-name').textContent = p.vendor ? p.vendor.name : 'No vendor: the manager assigns it';
-    $('vendor-why').textContent = 'Why: ' + p.route_why;
-    $('vendor-contact').textContent = p.vendor ? p.vendor.email + ' · ' + p.vendor.phone + (p.vendor.after_hours ? ' · 24/7' : ' · business hours') : '';
-    $('card-route').hidden = false;
+  function emptyBoard() {
+    const li = el('li', { className: 'board__row board__empty' }, el('span', { className: 'visually-hidden', textContent: 'No jobs yet.' }));
+    li.append(...Object.keys(WIDTH).map(field));
+    $('board-rows').replaceChildren(li);
+    flap(li.querySelector('.f-flat'), '--');
+    flap(li.querySelector('.f-pri'), 'NO JOBS');
+    flap(li.querySelector('.f-status'), 'WAITING');
   }
 
+  function rowText(req, flat, pri, vendor, st) {
+    return hhmm(req.received_at) + ', MD-' + req.id + ', Flat ' + flat + ', ' + pri + ', ' + vendor + ', ' + st + '.';
+  }
+
+  function addRow(req, flat, p) {
+    const box = $('board-rows');
+    box.querySelector('.board__empty')?.remove();
+    box.querySelectorAll('.is-new').forEach(r => r.classList.remove('is-new'));
+    const li = el('li', { className: 'board__row is-new u-' + p.triage.urgency },
+      el('span', { className: 'visually-hidden', textContent: rowText(req, flat, 'priority pending', 'vendor pending', 'received') }));
+    li.append(...Object.keys(WIDTH).map(field));
+    box.prepend(li);
+    while (box.children.length > MAX_ROWS) box.lastElementChild.remove();
+    flapRow(li, { time: hhmm(req.received_at), job: p.log.ticket, flat, status: 'RECEIVED' });
+    return li;
+  }
+
+  function flapRow(li, values) {
+    for (const [name, text] of Object.entries(values)) flap(li.querySelector('.f-' + name), text);
+  }
+
+  // each changed cell runs through a few random letters before it lands, left to right
+  function flap(f, text) {
+    const target = String(text).toUpperCase().padEnd(f.children.length).slice(0, f.children.length);
+    [...f.children].forEach((c, i) => {
+      const ch = target[i];
+      if (c.dataset.ch === ch) return;
+      c.dataset.ch = ch;
+      const token = (c._t || 0) + 1;
+      c._t = token;
+      if (reduce.matches) { c.textContent = ch; return; }
+      let spins = 2 + ((i * 7 + ch.charCodeAt(0)) % 4);
+      const tick = () => {
+        if (c._t !== token) return;
+        c.textContent = spins > 0 ? FLAP_CHARS[Math.floor(Math.random() * FLAP_CHARS.length)] : ch;
+        c.animate(FLIP, 70);
+        if (spins-- > 0) setTimeout(tick, 55);
+      };
+      setTimeout(tick, i * 22);
+    });
+  }
+
+  // ---------- desk log ----------
+  function tape(text, cls) {
+    const box = $('runlog');
+    box.querySelector('.tape__empty')?.remove();
+    box.append(el('li', { className: cls || '' }, el('time', { textContent: clock() }), el('span', { textContent: text })));
+    while (box.children.length > 120) box.firstElementChild.remove();
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- letters ----------
   function renderMessages(messages) {
-    const vendorTab = $('tab-vendor');
-    vendorTab.disabled = !messages.vendor;
-    $('card-notify').hidden = false;
-    selectTab($('tab-tenant'), false);
+    $('tab-vendor').disabled = !messages.vendor;
+    const sel = document.querySelector('#tabs [aria-selected="true"]');
+    selectTab(sel && !sel.disabled ? sel : $('tab-tenant'), false);
   }
 
   function showMessage(who) {
@@ -305,18 +377,32 @@
     if (focus) tab.focus();
   }
 
-  function addLogRow(row) {
-    for (const old of $('log-rows').querySelectorAll('.is-new')) old.classList.remove('is-new');
-    const tr = el('tr', { className: 'is-new' },
-      el('td', { textContent: row.ticket }),
-      el('td', { textContent: row.channel }),
-      el('td', { textContent: row.unit }),
-      el('td', {}, el('span', { className: 'pill pill--' + row.urgency, textContent: row.urgency })),
-      el('td', { textContent: row.trade }),
-      el('td', { textContent: row.vendor }),
-      el('td', { textContent: 'logged (demo)' }));
-    $('log-rows').prepend(tr);
-    $('card-log').hidden = false;
+  // ---------- the morning: all ten requests in the order they came in ----------
+  async function playMorning() {
+    morning = true;
+    speed = 0.6;
+    const btn = $('morning');
+    btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Stop the morning';
+    const queue = INBOX.slice().sort((a, b) => a.received_at.localeCompare(b.received_at));
+    for (const r of queue) {
+      if (!morning) break;
+      selectFlat(flatOf(r.unit));
+      const mine = gen + 1;
+      await run();
+      if (!morning || gen !== mine) break;
+      await pause(900);
+    }
+    stopMorning();
+  }
+
+  function stopMorning() {
+    if (!morning) return;
+    morning = false;
+    speed = 1;
+    const btn = $('morning');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = 'Play the morning';
   }
 
   init();
